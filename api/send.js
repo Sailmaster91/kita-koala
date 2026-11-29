@@ -1,13 +1,8 @@
-// Función serverless de Vercel: recibe el formulario de contacto y envía el correo.
+/// Función serverless de Vercel: recibe el formulario de contacto y envía el correo.
 // Variables de entorno (se configuran en Vercel → Settings → Environment Variables):
 //   SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS   (obligatorias)
 //   MAIL_TO                                      (opcional; por defecto SMTP_USER)
 import nodemailer from "nodemailer";
-
-const ALLOWED_ORIGINS = [
-  "https://www.koalakids.ch",
-  "https://koalakids.ch",
-];
 
 // Límite de peticiones por IP (en memoria: es un freno básico, no infalible,
 // porque cada instancia serverless tiene su propia memoria).
@@ -35,15 +30,30 @@ export default async function handler(req, res) {
     return res.status(405).json({ ok: false, error: "Méthode non autorisée" });
   }
 
-  // Solo se acepta desde la propia web (si el navegador envía Origin)
+  // Solo se acepta desde la propia web: el Origin debe coincidir con el host
+  // que sirve esta función (koalakids.ch, kita-koala.vercel.app, previews...).
   const origin = req.headers.origin;
-  if (origin && !ALLOWED_ORIGINS.includes(origin)) {
-    return res.status(403).json({ ok: false, error: "Origine non autorisée" });
+  if (origin) {
+    let originHost = "";
+    try {
+      originHost = new URL(origin).host;
+    } catch {
+      /* origen mal formado: se rechaza abajo */
+    }
+    if (originHost !== req.headers.host) {
+      return res
+        .status(403)
+        .json({ ok: false, error: "Origine non autorisée" });
+    }
   }
 
-  const ip = String(req.headers["x-forwarded-for"] || "unknown").split(",")[0].trim();
+  const ip = String(req.headers["x-forwarded-for"] || "unknown")
+    .split(",")[0]
+    .trim();
   if (isRateLimited(ip)) {
-    return res.status(429).json({ ok: false, error: "Trop de demandes, réessayez plus tard" });
+    return res
+      .status(429)
+      .json({ ok: false, error: "Trop de demandes, réessayez plus tard" });
   }
 
   const body = req.body || {};
@@ -56,7 +66,9 @@ export default async function handler(req, res) {
   const parent = clean(body.parent, 100);
   const email = clean(body.email, 254);
   const phone = clean(body.phone, 30);
-  const message = String(body.message ?? "").trim().slice(0, 2000);
+  const message = String(body.message ?? "")
+    .trim()
+    .slice(0, 2000);
 
   if (!parent || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return res.status(400).json({ ok: false, error: "Données invalides" });
@@ -64,7 +76,9 @@ export default async function handler(req, res) {
 
   const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_TO } = process.env;
   if (!SMTP_HOST || !SMTP_PORT || !SMTP_USER || !SMTP_PASS) {
-    console.error("Configuración SMTP incompleta (faltan variables de entorno)");
+    console.error(
+      "Configuración SMTP incompleta (faltan variables de entorno)",
+    );
     return res.status(500).json({ ok: false, error: "Envoi impossible" });
   }
 
