@@ -79,7 +79,9 @@ export default async function handler(req, res) {
     console.error(
       "Configuración SMTP incompleta (faltan variables de entorno)",
     );
-    return res.status(500).json({ ok: false, error: "Envoi impossible" });
+    return res
+      .status(500)
+      .json({ ok: false, error: "Envoi impossible", code: "CONFIG" });
   }
 
   try {
@@ -111,6 +113,12 @@ export default async function handler(req, res) {
   } catch (error) {
     // El detalle va a los logs de Vercel; al cliente solo un mensaje genérico.
     console.error("Erreur SMTP:", error.code, error.message);
-    return res.status(500).json({ ok: false, error: "Envoi impossible" });
+    return res
+      .status(500)
+      .json({
+        ok: false,
+        error: "Envoi impossible",
+        code: error.code || "UNKNOWN",
+      });
   }
 }
